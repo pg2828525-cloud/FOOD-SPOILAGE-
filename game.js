@@ -1,5 +1,5 @@
-// Phase 6: Food Storage
-// Adds a storage fridge/pantry area where the player can store collected food and view the stored quantity.
+// Phase 7: Spoilage System
+// Gradually decreases food freshness over time and changes appearance when spoiled.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -10,7 +10,7 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 6,
+  phase: 7,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
@@ -447,7 +447,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 6", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Phase 7", 30, 38);
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -512,6 +512,17 @@ const storedFoods = [
 
 const allFoods = [...freshFoods, ...storedFoods];
 
+function updateSpoilage(dt) {
+  for (const food of allFoods) {
+    if (food.collected) continue;
+
+    // Fresh food spoils faster than stored food
+    const decayRate = food.category === "fresh" ? 6.0 : 1.5;
+    food.freshness = Math.max(0, food.freshness - decayRate * dt);
+    food.spoiled = food.freshness <= 0;
+  }
+}
+
 function drawFoodShape(food) {
   ctx.save();
   ctx.translate(food.x, food.y);
@@ -521,6 +532,13 @@ function drawFoodShape(food) {
   ctx.beginPath();
   ctx.ellipse(0, 2, 18, 6, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Dim slightly as food loses freshness
+  if (food.spoiled) {
+    ctx.globalAlpha = 0.72;
+  } else if (food.freshness < 50) {
+    ctx.globalAlpha = 0.88;
+  }
 
   switch (food.type) {
     case "apple":
@@ -704,8 +722,46 @@ function drawFoodShape(food) {
       break;
   }
 
-  // Category indicator dot (green = fresh, blue = stored)
-  const badgeColor = food.category === "fresh" ? "#45b84b" : "#3b8fe0";
+  ctx.globalAlpha = 1;
+
+  // Mold spots & wavy stink lines when spoiled
+  if (food.spoiled) {
+    ctx.fillStyle = "rgba(86, 118, 48, 0.85)";
+    ctx.beginPath();
+    ctx.arc(-8, -14, 3.5, 0, Math.PI * 2);
+    ctx.arc(6, -10, 4, 0, Math.PI * 2);
+    ctx.arc(1, -20, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated stink lines
+    const wave = Math.sin(gameState.time * 5 + food.x) * 3;
+    ctx.strokeStyle = "rgba(104, 138, 52, 0.75)";
+    ctx.lineWidth = 2;
+    for (const sx of [-7, 0, 7]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, -34);
+      ctx.quadraticCurveTo(sx + wave, -42, sx - wave, -50);
+      ctx.stroke();
+    }
+  }
+
+  // Freshness bar
+  const barW = 36;
+  const barH = 5;
+  const ratio = Math.max(0, Math.min(1, food.freshness / 100));
+  ctx.fillStyle = "rgba(30, 20, 12, 0.75)";
+  ctx.fillRect(-barW / 2, 4, barW, barH);
+  ctx.fillStyle = food.spoiled ? "#d94343" : ratio > 0.5 ? "#45b84b" : "#f0b429";
+  ctx.fillRect(-barW / 2, 4, barW * ratio, barH);
+
+  // Category/status indicator dot
+  const badgeColor = food.spoiled
+    ? "#d94343"
+    : food.freshness < 50
+      ? "#f0b429"
+      : food.category === "fresh"
+        ? "#45b84b"
+        : "#3b8fe0";
   ctx.fillStyle = badgeColor;
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 1.5;
@@ -714,11 +770,18 @@ function drawFoodShape(food) {
   ctx.fill();
   ctx.stroke();
 
-  // Small label beneath the item
-  ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+  // Small label beneath the freshness bar
+  ctx.font = "600 10px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(44, 32, 22, 0.82)";
-  ctx.fillText(food.category === "fresh" ? "FRESH" : "STORED", 0, 15);
+  ctx.fillStyle = food.spoiled ? "#a82424" : "rgba(44, 32, 22, 0.82)";
+  const label = food.spoiled
+    ? "SPOILED"
+    : food.freshness < 50
+      ? "AGING"
+      : food.category === "fresh"
+        ? "FRESH"
+        : "STORED";
+  ctx.fillText(label, 0, 20);
 
   ctx.restore();
 }
@@ -837,6 +900,7 @@ function render(timestamp) {
 
   if (gameState.screen === "playing") {
     updatePlayer(dt);
+    updateSpoilage(dt);
     checkFoodCollection();
     updatePopups(dt);
   }
