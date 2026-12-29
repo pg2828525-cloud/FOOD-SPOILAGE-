@@ -1,6 +1,6 @@
-// Phase 11: Level 2 Design
-// Adds a new cool-toned Night Pantry environment for Level 2, extra food items, a second storage unit,
-// and two simultaneous food management objectives.
+// Phase 12: Dynamic Hazards
+// Adds moving hazards (buzzing pests & rolling mold spores) that patrol the playing area
+// and reduce player energy on collision with a brief invulnerability cooldown.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -79,6 +79,13 @@ const BOUNDS = {
   maxY: GAME_HEIGHT - 20,
 };
 
+// Dynamic hazards that patrol across the countertop playing area
+const hazards = [
+  { id: "fly-1", kind: "fly", x: 180, y: 405, vx: 135, vy: 0, radius: 14, minX: 120, maxX: 780, minY: 385, maxY: 500 },
+  { id: "spore-1", kind: "spore", x: 520, y: 465, vx: 0, vy: 95, radius: 15, minX: 120, maxX: 780, minY: 385, maxY: 505 },
+  { id: "fly-2", kind: "fly", x: 700, y: 490, vx: -155, vy: 0, radius: 14, minX: 120, maxX: 780, minY: 385, maxY: 505, minLevel: 2 },
+];
+
 // Player character (kitchen keeper / chef)
 const player = {
   x: GAME_WIDTH / 2,
@@ -89,6 +96,7 @@ const player = {
   facing: 1, // 1 = right, -1 = left
   isMoving: false,
   walkCycle: 0,
+  hitCooldown: 0,
 };
 
 // Keyboard input state
@@ -377,6 +385,122 @@ window.addEventListener("keydown", (e) => {
   }
 });
 window.addEventListener("keyup", (e) => handleKeyChange(e, false));
+
+function isHazardActive(hazard) {
+  return !hazard.minLevel || hazard.minLevel <= gameState.level;
+}
+
+function updateHazards(dt) {
+  if (player.hitCooldown > 0) {
+    player.hitCooldown = Math.max(0, player.hitCooldown - dt);
+  }
+
+  for (const h of hazards) {
+    if (!isHazardActive(h)) continue;
+
+    h.x += h.vx * dt;
+    h.y += h.vy * dt;
+
+    if (h.x - h.radius < h.minX) {
+      h.x = h.minX + h.radius;
+      h.vx = Math.abs(h.vx);
+    } else if (h.x + h.radius > h.maxX) {
+      h.x = h.maxX - h.radius;
+      h.vx = -Math.abs(h.vx);
+    }
+
+    if (h.y - h.radius < h.minY) {
+      h.y = h.minY + h.radius;
+      h.vy = Math.abs(h.vy);
+    } else if (h.y + h.radius > h.maxY) {
+      h.y = h.maxY - h.radius;
+      h.vy = -Math.abs(h.vy);
+    }
+
+    // Player vs Hazard collision check
+    const dist = Math.hypot(player.x - h.x, (player.y - 24) - h.y);
+    if (dist < h.radius + 20 && player.hitCooldown <= 0) {
+      const damage = 15;
+      gameState.energy = Math.max(0, gameState.energy - damage);
+      player.hitCooldown = 1.2;
+
+      pickupPopups.push({
+        x: player.x,
+        y: player.y - 86,
+        text: `-${damage} Energy!`,
+        life: 1.0,
+      });
+
+      if (gameState.energy <= 0 && gameState.screen === "playing") {
+        gameState.screen = "gameover";
+      }
+    }
+  }
+}
+
+function drawHazard(h) {
+  ctx.save();
+  ctx.translate(h.x, h.y);
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(35, 20, 10, 0.25)";
+  ctx.beginPath();
+  ctx.ellipse(0, 10, h.radius * 0.9, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (h.kind === "fly") {
+    const bob = Math.sin(gameState.time * 18 + h.x * 0.1) * 3;
+    ctx.translate(0, bob);
+
+    // Flapping wings
+    const wingSpread = Math.abs(Math.sin(gameState.time * 28)) * 7 + 5;
+    ctx.fillStyle = "rgba(235, 245, 255, 0.85)";
+    ctx.beginPath();
+    ctx.ellipse(-8, -8, wingSpread, 5, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(8, -8, wingSpread, 5, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Body
+    ctx.fillStyle = "#2b2623";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Red eyes
+    ctx.fillStyle = "#e03c3c";
+    const dir = h.vx >= 0 ? 1 : -1;
+    ctx.beginPath();
+    ctx.arc(dir * 9, -2, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Pulsing mold spore hazard
+    const pulse = 1 + Math.sin(gameState.time * 6) * 0.08;
+    ctx.scale(pulse, pulse);
+
+    ctx.fillStyle = "rgba(110, 168, 48, 0.35)";
+    ctx.beginPath();
+    ctx.arc(0, 0, h.radius + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#5b8a2a";
+    ctx.strokeStyle = "#345215";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Spore dots
+    ctx.fillStyle = "#a3d95b";
+    ctx.beginPath();
+    ctx.arc(-5, -4, 3.5, 0, Math.PI * 2);
+    ctx.arc(5, 3, 3, 0, Math.PI * 2);
+    ctx.arc(2, -7, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
 
 function updateEnergy(dt) {
   gameState.energy = Math.max(0, gameState.energy - gameState.energyDrainRate * dt);
@@ -1227,6 +1351,7 @@ function render(timestamp) {
     updatePlayer(dt);
     updateEnergy(dt);
     updateSpoilage(dt);
+    updateHazards(dt);
     checkFoodCollection();
     updatePopups(dt);
   }
@@ -1248,11 +1373,13 @@ function render(timestamp) {
     // Draw storage area (fridge / pantry)
     drawStorageArea();
 
-    // Depth-sort countertop foods, static obstacles, and the player by y coordinate
+    // Depth-sort countertop foods, static obstacles, moving hazards, and the player by y coordinate
     const counterFoods = allFoods.filter((f) => isFoodActive(f) && !f.collected && f.y >= 300);
+    const activeHazards = hazards.filter((h) => isHazardActive(h));
     const drawables = [
       ...counterFoods.map((food) => ({ y: food.y, draw: () => drawFoodShape(food) })),
       ...obstacles.map((obs) => ({ y: obs.y + obs.height, draw: () => drawObstacle(obs) })),
+      ...activeHazards.map((h) => ({ y: h.y, draw: () => drawHazard(h) })),
       { y: player.y, draw: () => drawPlayer() },
     ];
     drawables.sort((a, b) => a.y - b.y);
