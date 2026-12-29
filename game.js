@@ -944,12 +944,29 @@ const storedFoods = [
 
 const allFoods = [...freshFoods, ...storedFoods];
 
+function getFreshnessInfo(food) {
+  if (food.spoiled || food.freshness <= 0) {
+    return { label: "SPOILED", color: "#d94343", textColor: "#a82424" };
+  }
+  if (food.freshness < 25) {
+    return { label: "STALE", color: "#e67e22", textColor: "#a8520b" };
+  }
+  if (food.freshness < 50) {
+    return { label: "AGING", color: "#f0b429", textColor: "#8f650a" };
+  }
+  if (food.freshness < 75) {
+    return { label: "GOOD", color: "#8bc34a", textColor: "#3d6e17" };
+  }
+  return { label: food.category === "fresh" ? "FRESH" : "STORED", color: "#45b84b", textColor: "#246e28" };
+}
+
 function updateSpoilage(dt) {
   for (const food of allFoods) {
-    if (food.collected) continue;
+    if (!isFoodActive(food) || food.collected) continue;
 
-    // Fresh food spoils faster than stored food
-    const decayRate = food.category === "fresh" ? 6.0 : 1.5;
+    // Food left outside storage (countertop) spoils much faster than shelf/stored food
+    const isOutsideStorage = food.y >= 300;
+    const decayRate = isOutsideStorage ? 8.0 : 1.2;
     food.freshness = Math.max(0, food.freshness - decayRate * dt);
     food.spoiled = food.freshness <= 0;
   }
@@ -1178,23 +1195,17 @@ function drawFoodShape(food) {
   }
 
   // Freshness bar
-  const barW = 36;
+  const freshnessInfo = getFreshnessInfo(food);
+  const barW = 40;
   const barH = 5;
   const ratio = Math.max(0, Math.min(1, food.freshness / 100));
-  ctx.fillStyle = "rgba(30, 20, 12, 0.75)";
+  ctx.fillStyle = "rgba(30, 20, 12, 0.78)";
   ctx.fillRect(-barW / 2, 4, barW, barH);
-  ctx.fillStyle = food.spoiled ? "#d94343" : ratio > 0.5 ? "#45b84b" : "#f0b429";
+  ctx.fillStyle = freshnessInfo.color;
   ctx.fillRect(-barW / 2, 4, barW * ratio, barH);
 
-  // Category/status indicator dot
-  const badgeColor = food.spoiled
-    ? "#d94343"
-    : food.freshness < 50
-      ? "#f0b429"
-      : food.category === "fresh"
-        ? "#45b84b"
-        : "#3b8fe0";
-  ctx.fillStyle = badgeColor;
+  // Freshness indicator dot
+  ctx.fillStyle = freshnessInfo.color;
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -1202,18 +1213,15 @@ function drawFoodShape(food) {
   ctx.fill();
   ctx.stroke();
 
-  // Small label beneath the freshness bar
+  // Level label + percentage beneath the freshness bar
   ctx.font = "600 10px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillStyle = food.spoiled ? "#a82424" : "rgba(44, 32, 22, 0.82)";
-  const label = food.spoiled
-    ? "SPOILED"
-    : food.freshness < 50
-      ? "AGING"
-      : food.category === "fresh"
-        ? "FRESH"
-        : "STORED";
-  ctx.fillText(label, 0, 20);
+  ctx.fillStyle = freshnessInfo.textColor;
+  ctx.fillText(
+    food.spoiled ? "SPOILED" : `${freshnessInfo.label} ${Math.round(food.freshness)}%`,
+    0,
+    20
+  );
 
   ctx.restore();
 }
