@@ -1,21 +1,32 @@
-// Phase 5: Food Consumption
-// Consume collected food with the E / Space key or the Consume button to increase player energy.
+// Phase 6: Food Storage
+// Adds a storage fridge/pantry area where the player can store collected food and view the stored quantity.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const consumeBtn = document.getElementById("consumeBtn");
+const storeBtn = document.getElementById("storeBtn");
 
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 5,
+  phase: 6,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
   collected: 0,
+  storedCount: 0,
   energy: 50,
   maxEnergy: 100,
+};
+
+// Storage area (cooling pantry / fridge on the right side of the countertop)
+const storageArea = {
+  x: 805,
+  y: 255,
+  width: 130,
+  height: 155,
+  interactRadius: 110,
 };
 
 const pickupPopups = [];
