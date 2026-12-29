@@ -7,6 +7,7 @@ const ctx = canvas.getContext("2d");
 const consumeBtn = document.getElementById("consumeBtn");
 const storeBtn = document.getElementById("storeBtn");
 const levelBtn = document.getElementById("levelBtn");
+const restartBtn = document.getElementById("restartBtn");
 
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
@@ -375,6 +376,7 @@ function resetLevel() {
   gameState.score = 0;
   gameState.energy = 75;
   pickupPopups.length = 0;
+  particles.length = 0;
 
   storageAreas[0].stored = 0;
   level2LeftStorage.stored = 0;
@@ -383,6 +385,7 @@ function resetLevel() {
   player.y = 455;
   player.facing = 1;
   player.walkCycle = 0;
+  player.hitCooldown = 0;
 
   for (const food of allFoods) {
     food.collected = false;
@@ -492,6 +495,9 @@ if (levelBtn) {
   levelBtn.addEventListener("click", () => {
     loadLevel(gameState.level === 1 ? 2 : 1);
   });
+}
+if (restartBtn) {
+  restartBtn.addEventListener("click", resetLevel);
 }
 
 window.addEventListener("keydown", (e) => {

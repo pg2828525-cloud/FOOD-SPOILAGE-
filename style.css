@@ -35,7 +35,8 @@ body {
 
 #consumeBtn,
 #storeBtn,
-#levelBtn {
+#levelBtn,
+#restartBtn {
   padding: 10px 22px;
   font-size: 15px;
   font-weight: 600;
@@ -44,6 +45,11 @@ body {
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+#restartBtn {
+  background: linear-gradient(180deg, #c96a42 0%, #994927 100%);
+  border: 2px solid #f2b499;
 }
 
 #levelBtn {
