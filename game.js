@@ -1,5 +1,5 @@
-// Phase 3: Food Creation
-// 2D Canvas setup, kitchen/pantry background, player character, and fresh/stored food items.
+// Phase 4: Food Collection
+// Player can collect food by touching it, removing it from the ground and incrementing the counter.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -8,11 +8,14 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 3,
+  phase: 4,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
+  collected: 0,
 };
+
+const pickupPopups = [];
 
 // Movement boundaries (keep player within the canvas and on the countertop area)
 const BOUNDS = {
@@ -190,28 +193,78 @@ function drawPlayer() {
   ctx.restore();
 }
 
-function drawHUD() {
+function checkFoodCollection() {
+  const collectRadius = 42;
+  for (const food of allFoods) {
+    if (food.collected || food.y < 300) continue; // only collect reachable countertop/ground food
+    const dx = player.x - food.x;
+    const dy = (player.y - 12) - food.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance <= collectRadius) {
+      food.collected = true;
+      gameState.collected += 1;
+      pickupPopups.push({
+        x: food.x,
+        y: food.y - 24,
+        text: `+1 ${food.name}`,
+        life: 1.0,
+      });
+    }
+  }
+}
+
+function updatePopups(dt) {
+  for (let i = pickupPopups.length - 1; i >= 0; i--) {
+    const popup = pickupPopups[i];
+    popup.y -= 42 * dt;
+    popup.life -= dt * 1.1;
+    if (popup.life <= 0) {
+      pickupPopups.splice(i, 1);
+    }
+  }
+}
+
+function drawPopups() {
   ctx.save();
-  ctx.fillStyle = "rgba(44, 32, 22, 0.72)";
+  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  for (const popup of pickupPopups) {
+    ctx.globalAlpha = Math.max(0, popup.life);
+    ctx.fillStyle = "#2c2016";
+    ctx.fillText(popup.text, popup.x + 1, popup.y + 1);
+    ctx.fillStyle = "#fff6a8";
+    ctx.fillText(popup.text, popup.x, popup.y);
+  }
+  ctx.restore();
+}
+
+function drawHUD() {
+  const remainingFresh = freshFoods.filter((f) => !f.collected).length;
+  const remainingStored = storedFoods.filter((f) => !f.collected).length;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(44, 32, 22, 0.78)";
   ctx.strokeStyle = "#d9b382";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 300, 68, 10);
+  ctx.roundRect(16, 16, 320, 86, 10);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 3", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Phase 4", 30, 38);
 
-  ctx.fillStyle = "#e5c290";
-  ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Move: Arrow Keys / WASD", 30, 56);
+  ctx.fillStyle = "#ffe082";
+  ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Collected: ${gameState.collected}`, 30, 60);
 
   ctx.fillStyle = "#9be28d";
-  ctx.fillText(`● Fresh: ${freshFoods.length}`, 30, 74);
+  ctx.font = "500 13px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`● Fresh left: ${remainingFresh}`, 30, 82);
   ctx.fillStyle = "#8bc8ff";
-  ctx.fillText(`● Stored: ${storedFoods.length}`, 130, 74);
+  ctx.fillText(`● Stored: ${remainingStored}`, 150, 82);
   ctx.restore();
 }
 
@@ -560,6 +613,8 @@ function render(timestamp) {
 
   if (gameState.screen === "playing") {
     updatePlayer(dt);
+    checkFoodCollection();
+    updatePopups(dt);
   }
 
   ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
@@ -571,13 +626,13 @@ function render(timestamp) {
     drawBasicGameScreen();
   } else {
     // Draw shelf foods (behind the player)
-    const shelfFoods = allFoods.filter((f) => f.y < 300);
+    const shelfFoods = allFoods.filter((f) => !f.collected && f.y < 300);
     for (const food of shelfFoods) {
       drawFoodShape(food);
     }
 
     // Depth-sort countertop foods with the player by y coordinate
-    const counterFoods = allFoods.filter((f) => f.y >= 300);
+    const counterFoods = allFoods.filter((f) => !f.collected && f.y >= 300);
     const drawables = [
       ...counterFoods.map((food) => ({ y: food.y, draw: () => drawFoodShape(food) })),
       { y: player.y, draw: () => drawPlayer() },
@@ -587,6 +642,7 @@ function render(timestamp) {
       item.draw();
     }
 
+    drawPopups();
     drawHUD();
   }
 
