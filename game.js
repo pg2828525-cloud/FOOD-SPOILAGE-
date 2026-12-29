@@ -1,5 +1,5 @@
-// Phase 8: Energy Management
-// Player energy gradually drains over time; consuming food restores energy.
+// Phase 9: Static Obstacles
+// Adds stationary kitchen obstacles (boxes, divider wall, crate) with smooth collision resolution.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -10,7 +10,7 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 8,
+  phase: 9,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
@@ -20,6 +20,13 @@ const gameState = {
   maxEnergy: 100,
   energyDrainRate: 2.5, // energy lost per second
 };
+
+// Static obstacles (carefully placed so there is a clear path to every food item and Storage)
+const obstacles = [
+  { id: "crate-1", kind: "crate", x: 215, y: 405, width: 56, height: 42 },
+  { id: "wall-1", kind: "wall", x: 405, y: 382, width: 110, height: 30 },
+  { id: "box-1", kind: "box", x: 600, y: 465, width: 64, height: 40 },
+];
 
 // Storage area (cooling pantry / fridge on the right side of the countertop)
 const storageArea = {
@@ -268,6 +275,95 @@ function updateEnergy(dt) {
   gameState.energy = Math.max(0, gameState.energy - gameState.energyDrainRate * dt);
 }
 
+function drawObstacle(obs) {
+  ctx.save();
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(35, 20, 10, 0.28)";
+  ctx.beginPath();
+  ctx.roundRect(obs.x + 4, obs.y + 4, obs.width, obs.height, 6);
+  ctx.fill();
+
+  if (obs.kind === "crate") {
+    ctx.fillStyle = "#b37c42";
+    ctx.strokeStyle = "#6e4620";
+    ctx.lineWidth = 2;
+    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+    ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+    // Cross slats
+    ctx.beginPath();
+    ctx.moveTo(obs.x, obs.y);
+    ctx.lineTo(obs.x + obs.width, obs.y + obs.height);
+    ctx.moveTo(obs.x + obs.width, obs.y);
+    ctx.lineTo(obs.x, obs.y + obs.height);
+    ctx.stroke();
+  } else if (obs.kind === "wall") {
+    ctx.fillStyle = "#7a6f66";
+    ctx.strokeStyle = "#4d443d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 5);
+    ctx.fill();
+    ctx.stroke();
+    // Top highlight
+    ctx.fillStyle = "#9e9186";
+    ctx.fillRect(obs.x + 4, obs.y + 3, obs.width - 8, 7);
+  } else {
+    // Cardboard pantry box
+    ctx.fillStyle = "#c99b63";
+    ctx.strokeStyle = "#8a6234";
+    ctx.lineWidth = 2;
+    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+    ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+    // Tape stripe
+    ctx.fillStyle = "#e5c89e";
+    ctx.fillRect(obs.x + obs.width / 2 - 5, obs.y, 10, obs.height);
+  }
+
+  ctx.restore();
+}
+
+function resolveObstacleCollision(prevX, prevY) {
+  const halfW = player.width * 0.42;
+  const footH = 14; // collision footprint at player's feet
+
+  for (const obs of obstacles) {
+    const pLeft = player.x - halfW;
+    const pRight = player.x + halfW;
+    const pTop = player.y - footH;
+    const pBottom = player.y;
+
+    const overlaps =
+      pRight > obs.x &&
+      pLeft < obs.x + obs.width &&
+      pBottom > obs.y &&
+      pTop < obs.y + obs.height;
+
+    if (!overlaps) continue;
+
+    // Resolve along X or Y depending on previous position so player slides smoothly
+    const prevLeft = prevX - halfW;
+    const prevRight = prevX + halfW;
+    const prevTop = prevY - footH;
+    const prevBottom = prevY;
+
+    const wasLeft = prevRight <= obs.x;
+    const wasRight = prevLeft >= obs.x + obs.width;
+    const wasAbove = prevBottom <= obs.y;
+    const wasBelow = prevTop >= obs.y + obs.height;
+
+    if (wasLeft) {
+      player.x = obs.x - halfW;
+    } else if (wasRight) {
+      player.x = obs.x + obs.width + halfW;
+    } else if (wasAbove) {
+      player.y = obs.y;
+    } else if (wasBelow) {
+      player.y = obs.y + obs.height + footH;
+    }
+  }
+}
+
 function updatePlayer(dt) {
   let dx = 0;
   let dy = 0;
@@ -290,8 +386,14 @@ function updatePlayer(dt) {
     player.facing = dx > 0 ? 1 : -1;
   }
 
+  const prevX = player.x;
+  const prevY = player.y;
+
   player.x += dx * player.speed * dt;
   player.y += dy * player.speed * dt;
+
+  // Prevent passing through static obstacles
+  resolveObstacleCollision(prevX, prevY);
 
   // Clamp player position to movement boundaries
   const halfW = player.width / 2;
@@ -452,7 +554,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 8", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Phase 9", 30, 38);
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -928,10 +1030,11 @@ function render(timestamp) {
     // Draw storage area (fridge / pantry)
     drawStorageArea();
 
-    // Depth-sort countertop foods with the player by y coordinate
+    // Depth-sort countertop foods, static obstacles, and the player by y coordinate
     const counterFoods = allFoods.filter((f) => !f.collected && f.y >= 300);
     const drawables = [
       ...counterFoods.map((food) => ({ y: food.y, draw: () => drawFoodShape(food) })),
+      ...obstacles.map((obs) => ({ y: obs.y + obs.height, draw: () => drawObstacle(obs) })),
       { y: player.y, draw: () => drawPlayer() },
     ];
     drawables.sort((a, b) => a.y - b.y);
