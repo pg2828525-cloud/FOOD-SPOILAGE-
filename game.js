@@ -1,5 +1,5 @@
-// Phase 2: Player Creation
-// 2D Canvas setup, kitchen/pantry background, player character, keyboard movement, and boundaries.
+// Phase 3: Food Creation
+// 2D Canvas setup, kitchen/pantry background, player character, and fresh/stored food items.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -8,7 +8,7 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 2,
+  phase: 3,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
@@ -196,17 +196,253 @@ function drawHUD() {
   ctx.strokeStyle = "#d9b382";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 260, 56, 10);
+  ctx.roundRect(16, 16, 300, 68, 10);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 2", 30, 39);
+  ctx.fillText("FOOD SPOILAGE — Phase 3", 30, 38);
 
   ctx.fillStyle = "#e5c290";
   ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Move: Arrow Keys or WASD", 30, 58);
+  ctx.fillText("Move: Arrow Keys / WASD", 30, 56);
+
+  ctx.fillStyle = "#9be28d";
+  ctx.fillText(`● Fresh: ${freshFoods.length}`, 30, 74);
+  ctx.fillStyle = "#8bc8ff";
+  ctx.fillText(`● Stored: ${storedFoods.length}`, 130, 74);
+  ctx.restore();
+}
+
+// --- Phase 3: Food Objects (Fresh & Stored) ---
+
+const freshFoods = [
+  { id: "apple-1", type: "apple", name: "Fresh Apple", category: "fresh", x: 150, y: 425, freshness: 100 },
+  { id: "tomato-1", type: "tomato", name: "Fresh Tomato", category: "fresh", x: 310, y: 475, freshness: 100 },
+  { id: "bread-1", type: "bread", name: "Fresh Bread", category: "fresh", x: 640, y: 420, freshness: 100 },
+  { id: "cheese-1", type: "cheese", name: "Fresh Cheese", category: "fresh", x: 810, y: 485, freshness: 100 },
+  { id: "fish-1", type: "fish", name: "Fresh Fish", category: "fresh", x: 520, y: 495, freshness: 100 },
+];
+
+const storedFoods = [
+  { id: "milk-1", type: "milk", name: "Stored Milk", category: "stored", x: 190, y: 150, freshness: 100 },
+  { id: "jar-1", type: "jar", name: "Pickled Jar", category: "stored", x: 360, y: 150, freshness: 100 },
+  { id: "can-1", type: "can", name: "Canned Soup", category: "stored", x: 540, y: 150, freshness: 100 },
+  { id: "cereal-1", type: "box", name: "Grain Box", category: "stored", x: 720, y: 150, freshness: 100 },
+  { id: "milk-2", type: "milk", name: "Stored Milk", category: "stored", x: 845, y: 405, freshness: 100 },
+];
+
+const allFoods = [...freshFoods, ...storedFoods];
+
+function drawFoodShape(food) {
+  ctx.save();
+  ctx.translate(food.x, food.y);
+
+  // Subtle shadow under each item
+  ctx.fillStyle = "rgba(35, 20, 10, 0.25)";
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 18, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  switch (food.type) {
+    case "apple":
+      // Stem & leaf
+      ctx.strokeStyle = "#5c3a1e";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(2, -33);
+      ctx.stroke();
+      ctx.fillStyle = "#4fa84d";
+      ctx.beginPath();
+      ctx.ellipse(8, -29, 7, 4, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      // Body
+      ctx.fillStyle = "#d93b3b";
+      ctx.beginPath();
+      ctx.arc(-6, -14, 12, 0, Math.PI * 2);
+      ctx.arc(6, -14, 12, 0, Math.PI * 2);
+      ctx.fill();
+      // Shine
+      ctx.fillStyle = "rgba(255,255,255,0.4)";
+      ctx.beginPath();
+      ctx.ellipse(-8, -19, 3, 5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+
+    case "tomato":
+      ctx.fillStyle = "#e84c2f";
+      ctx.beginPath();
+      ctx.ellipse(0, -13, 17, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#3f8c3a";
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, -24);
+        ctx.lineTo(i * 8, -28);
+        ctx.lineTo(i * 3, -21);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      ctx.beginPath();
+      ctx.ellipse(-6, -17, 4, 2.5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+
+    case "bread":
+      ctx.fillStyle = "#c9853b";
+      ctx.beginPath();
+      ctx.roundRect(-22, -22, 44, 22, 10);
+      ctx.fill();
+      ctx.fillStyle = "#e0a55a";
+      ctx.beginPath();
+      ctx.roundRect(-18, -20, 36, 12, 6);
+      ctx.fill();
+      // Score marks
+      ctx.strokeStyle = "#8a5320";
+      ctx.lineWidth = 2;
+      for (let sx = -10; sx <= 10; sx += 10) {
+        ctx.beginPath();
+        ctx.moveTo(sx - 3, -18);
+        ctx.lineTo(sx + 3, -11);
+        ctx.stroke();
+      }
+      break;
+
+    case "cheese":
+      ctx.fillStyle = "#f4c842";
+      ctx.beginPath();
+      ctx.moveTo(-20, 0);
+      ctx.lineTo(20, 0);
+      ctx.lineTo(14, -22);
+      ctx.lineTo(-20, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#c99b1e";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Holes
+      ctx.fillStyle = "#d9a923";
+      ctx.beginPath();
+      ctx.arc(-6, -6, 3.5, 0, Math.PI * 2);
+      ctx.arc(6, -10, 2.5, 0, Math.PI * 2);
+      ctx.arc(10, -4, 3, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+
+    case "fish":
+      // Tail
+      ctx.fillStyle = "#5c8eb8";
+      ctx.beginPath();
+      ctx.moveTo(14, -12);
+      ctx.lineTo(26, -22);
+      ctx.lineTo(26, -2);
+      ctx.closePath();
+      ctx.fill();
+      // Body
+      ctx.fillStyle = "#7fb2d9";
+      ctx.beginPath();
+      ctx.ellipse(-2, -12, 20, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Eye
+      ctx.fillStyle = "#1c2b38";
+      ctx.beginPath();
+      ctx.arc(-13, -14, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+
+    case "milk":
+      // Carton body
+      ctx.fillStyle = "#f2f6fa";
+      ctx.strokeStyle = "#b8cce0";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-13, -38, 26, 38);
+      ctx.strokeRect(-13, -38, 26, 38);
+      // Blue stripe
+      ctx.fillStyle = "#4d94d6";
+      ctx.fillRect(-13, -24, 26, 12);
+      // Top flap
+      ctx.fillStyle = "#dce8f2";
+      ctx.beginPath();
+      ctx.moveTo(-13, -38);
+      ctx.lineTo(0, -48);
+      ctx.lineTo(13, -38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+
+    case "jar":
+      // Glass jar
+      ctx.fillStyle = "rgba(180, 224, 235, 0.72)";
+      ctx.strokeStyle = "#7fa8b5";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-13, -34, 26, 34, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Contents
+      ctx.fillStyle = "#6e9e4a";
+      ctx.beginPath();
+      ctx.roundRect(-10, -24, 20, 21, 4);
+      ctx.fill();
+      // Lid
+      ctx.fillStyle = "#c95b42";
+      ctx.beginPath();
+      ctx.roundRect(-14, -40, 28, 7, 2);
+      ctx.fill();
+      break;
+
+    case "can":
+      ctx.fillStyle = "#c4ccd4";
+      ctx.strokeStyle = "#7e8891";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-13, -30, 26, 30);
+      ctx.strokeRect(-13, -30, 26, 30);
+      // Label
+      ctx.fillStyle = "#d95b43";
+      ctx.fillRect(-13, -22, 26, 15);
+      ctx.fillStyle = "#fff6e5";
+      ctx.fillRect(-8, -17, 16, 4);
+      // Top rim
+      ctx.fillStyle = "#dfe5eb";
+      ctx.beginPath();
+      ctx.ellipse(0, -30, 13, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      break;
+
+    case "box":
+      ctx.fillStyle = "#d9a441";
+      ctx.strokeStyle = "#9c6f1f";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-16, -42, 32, 42);
+      ctx.strokeRect(-16, -42, 32, 42);
+      // Label band
+      ctx.fillStyle = "#fff3d6";
+      ctx.fillRect(-12, -28, 24, 14);
+      ctx.fillStyle = "#9c6f1f";
+      ctx.fillRect(-8, -23, 16, 4);
+      break;
+  }
+
+  // Category indicator dot (green = fresh, blue = stored)
+  const badgeColor = food.category === "fresh" ? "#45b84b" : "#3b8fe0";
+  ctx.fillStyle = badgeColor;
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(16, -34, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Small label beneath the item
+  ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(44, 32, 22, 0.82)";
+  ctx.fillText(food.category === "fresh" ? "FRESH" : "STORED", 0, 15);
+
   ctx.restore();
 }
 
@@ -334,7 +570,23 @@ function render(timestamp) {
   if (gameState.screen === "title") {
     drawBasicGameScreen();
   } else {
-    drawPlayer();
+    // Draw shelf foods (behind the player)
+    const shelfFoods = allFoods.filter((f) => f.y < 300);
+    for (const food of shelfFoods) {
+      drawFoodShape(food);
+    }
+
+    // Depth-sort countertop foods with the player by y coordinate
+    const counterFoods = allFoods.filter((f) => f.y >= 300);
+    const drawables = [
+      ...counterFoods.map((food) => ({ y: food.y, draw: () => drawFoodShape(food) })),
+      { y: player.y, draw: () => drawPlayer() },
+    ];
+    drawables.sort((a, b) => a.y - b.y);
+    for (const item of drawables) {
+      item.draw();
+    }
+
     drawHUD();
   }
 
