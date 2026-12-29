@@ -1,18 +1,21 @@
-// Phase 4: Food Collection
-// Player can collect food by touching it, removing it from the ground and incrementing the counter.
+// Phase 5: Food Consumption
+// Consume collected food with the E / Space key or the Consume button to increase player energy.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const consumeBtn = document.getElementById("consumeBtn");
 
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 4,
+  phase: 5,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
   collected: 0,
+  energy: 50,
+  maxEnergy: 100,
 };
 
 const pickupPopups = [];
@@ -74,7 +77,52 @@ function handleKeyChange(event, isPressed) {
   }
 }
 
-window.addEventListener("keydown", (e) => handleKeyChange(e, true));
+function consumeFood() {
+  if (gameState.screen !== "playing") return;
+
+  if (gameState.collected <= 0) {
+    pickupPopups.push({
+      x: player.x,
+      y: player.y - 86,
+      text: "No food to eat!",
+      life: 0.9,
+    });
+    return;
+  }
+
+  if (gameState.energy >= gameState.maxEnergy) {
+    pickupPopups.push({
+      x: player.x,
+      y: player.y - 86,
+      text: "Energy is full!",
+      life: 0.9,
+    });
+    return;
+  }
+
+  gameState.collected -= 1;
+  const gain = 20;
+  gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + gain);
+
+  pickupPopups.push({
+    x: player.x,
+    y: player.y - 86,
+    text: `+${gain} Energy!`,
+    life: 1.0,
+  });
+}
+
+if (consumeBtn) {
+  consumeBtn.addEventListener("click", consumeFood);
+}
+
+window.addEventListener("keydown", (e) => {
+  handleKeyChange(e, true);
+  if (!e.repeat && (e.key === "e" || e.key === "E" || e.key === " ")) {
+    if (e.key === " ") e.preventDefault();
+    consumeFood();
+  }
+});
 window.addEventListener("keyup", (e) => handleKeyChange(e, false));
 
 function updatePlayer(dt) {
@@ -243,28 +291,63 @@ function drawHUD() {
   const remainingFresh = freshFoods.filter((f) => !f.collected).length;
   const remainingStored = storedFoods.filter((f) => !f.collected).length;
 
+  if (consumeBtn) {
+    consumeBtn.disabled = gameState.collected <= 0 || gameState.energy >= gameState.maxEnergy;
+  }
+
   ctx.save();
   ctx.fillStyle = "rgba(44, 32, 22, 0.78)";
   ctx.strokeStyle = "#d9b382";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 320, 86, 10);
+  ctx.roundRect(16, 16, 330, 118, 10);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 4", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Phase 5", 30, 38);
+
+  // Energy bar
+  const energyRatio = gameState.energy / gameState.maxEnergy;
+  ctx.fillStyle = "#e5c290";
+  ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Energy: ${Math.round(gameState.energy)} / ${gameState.maxEnergy}`, 30, 60);
+
+  const barX = 148;
+  const barY = 48;
+  const barW = 180;
+  const barH = 14;
+  ctx.fillStyle = "#241a12";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  const fillColor = energyRatio > 0.5 ? "#57c25b" : energyRatio > 0.25 ? "#f0b429" : "#e05252";
+  ctx.fillStyle = fillColor;
+  if (energyRatio > 0) {
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW * energyRatio, barH, 6);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "#d9b382";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.stroke();
 
   ctx.fillStyle = "#ffe082";
-  ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Collected: ${gameState.collected}`, 30, 60);
+  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Collected: ${gameState.collected}`, 30, 86);
+  ctx.fillStyle = "#d9cbb3";
+  ctx.font = "500 12px system-ui, -apple-system, sans-serif";
+  ctx.fillText("(Press E or Space to eat)", 135, 86);
 
   ctx.fillStyle = "#9be28d";
   ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`● Fresh left: ${remainingFresh}`, 30, 82);
+  ctx.fillText(`● Fresh left: ${remainingFresh}`, 30, 110);
   ctx.fillStyle = "#8bc8ff";
-  ctx.fillText(`● Stored: ${remainingStored}`, 150, 82);
+  ctx.fillText(`● Stored: ${remainingStored}`, 150, 110);
   ctx.restore();
 }
 
