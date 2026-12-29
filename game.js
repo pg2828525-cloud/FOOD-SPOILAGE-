@@ -1,21 +1,24 @@
-// Phase 10: Level 1 Completion
-// Combines movement, collection, consumption, storage, spoilage, energy, and obstacles with a two-step objective.
+// Phase 11: Level 2 Design
+// Adds a new cool-toned Night Pantry environment for Level 2, extra food items, a second storage unit,
+// and two simultaneous food management objectives.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const consumeBtn = document.getElementById("consumeBtn");
 const storeBtn = document.getElementById("storeBtn");
+const levelBtn = document.getElementById("levelBtn");
 
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
-const LEVEL_1_GOALS = {
-  consumeTarget: 2,
-  storeTarget: 2,
+const LEVEL_GOALS = {
+  1: { consumeTarget: 2, storeTarget: 2 },
+  2: { consumeTarget: 3, storeTarget: 4 },
 };
 
 const gameState = {
-  phase: 10,
+  phase: 11,
+  level: 1,
   screen: "playing", // "playing" | "levelComplete" | "gameover"
   time: 0,
   lastTimestamp: 0,
@@ -26,6 +29,29 @@ const gameState = {
   maxEnergy: 100,
   energyDrainRate: 2.5, // energy lost per second
 };
+
+// Active storage areas (Level 1 has 1 fridge; Level 2 adds a second Chiller on the left)
+const storageAreas = [
+  { id: "fridge-right", label: "STORAGE", x: 805, y: 255, width: 130, height: 155, interactRadius: 110, stored: 0 },
+];
+const level2LeftStorage = {
+  id: "chiller-left",
+  label: "CHILLER",
+  x: 25,
+  y: 255,
+  width: 120,
+  height: 155,
+  interactRadius: 110,
+  stored: 0,
+};
+
+function getActiveStorages() {
+  return gameState.level === 2 ? [level2LeftStorage, storageAreas[0]] : [storageAreas[0]];
+}
+
+function getLevelGoals() {
+  return LEVEL_GOALS[gameState.level] || LEVEL_GOALS[1];
+}
 
 // Static obstacles (carefully placed so there is a clear path to every food item and Storage)
 const obstacles = [
@@ -140,16 +166,26 @@ function consumeFood() {
   checkLevelCompletion();
 }
 
+function getNearestStorage() {
+  for (const unit of getActiveStorages()) {
+    const centerX = unit.x + unit.width / 2;
+    const frontY = unit.y + unit.height;
+    if (Math.hypot(player.x - centerX, player.y - frontY) <= unit.interactRadius) {
+      return unit;
+    }
+  }
+  return null;
+}
+
 function isNearStorage() {
-  const centerX = storageArea.x + storageArea.width / 2;
-  const frontY = storageArea.y + storageArea.height;
-  return Math.hypot(player.x - centerX, player.y - frontY) <= storageArea.interactRadius;
+  return getNearestStorage() !== null;
 }
 
 function storeFood() {
   if (gameState.screen !== "playing") return;
 
-  if (!isNearStorage()) {
+  const targetStorage = getNearestStorage();
+  if (!targetStorage) {
     pickupPopups.push({
       x: player.x,
       y: player.y - 86,
@@ -171,10 +207,11 @@ function storeFood() {
 
   gameState.collected -= 1;
   gameState.storedCount += 1;
+  targetStorage.stored += 1;
 
   pickupPopups.push({
-    x: storageArea.x + storageArea.width / 2,
-    y: storageArea.y - 8,
+    x: targetStorage.x + targetStorage.width / 2,
+    y: targetStorage.y - 8,
     text: `Stored! (${gameState.storedCount})`,
     life: 1.0,
   });
@@ -183,13 +220,22 @@ function storeFood() {
 }
 
 function checkLevelCompletion() {
+  const goals = getLevelGoals();
   if (
     gameState.screen === "playing" &&
-    gameState.consumedCount >= LEVEL_1_GOALS.consumeTarget &&
-    gameState.storedCount >= LEVEL_1_GOALS.storeTarget
+    gameState.consumedCount >= goals.consumeTarget &&
+    gameState.storedCount >= goals.storeTarget
   ) {
     gameState.screen = "levelComplete";
   }
+}
+
+function loadLevel(levelNumber) {
+  gameState.level = levelNumber;
+  if (levelBtn) {
+    levelBtn.textContent = levelNumber === 1 ? "Switch to Level 2" : "Switch to Level 1";
+  }
+  resetLevel();
 }
 
 function resetLevel() {
@@ -199,6 +245,9 @@ function resetLevel() {
   gameState.storedCount = 0;
   gameState.energy = 75;
   pickupPopups.length = 0;
+
+  storageAreas[0].stored = 0;
+  level2LeftStorage.stored = 0;
 
   player.x = GAME_WIDTH / 2;
   player.y = 455;
@@ -213,84 +262,93 @@ function resetLevel() {
 }
 
 function drawStorageArea() {
-  const { x, y, width, height } = storageArea;
-  const near = isNearStorage();
+  const nearest = getNearestStorage();
 
-  ctx.save();
+  for (const unit of getActiveStorages()) {
+    const { x, y, width, height, label, stored } = unit;
+    const near = nearest && nearest.id === unit.id;
 
-  // Drop shadow on countertop/wall
-  ctx.fillStyle = "rgba(35, 20, 10, 0.25)";
-  ctx.beginPath();
-  ctx.roundRect(x + 6, y + 6, width, height, 14);
-  ctx.fill();
+    ctx.save();
 
-  // Highlight ring when player is near
-  if (near) {
-    ctx.strokeStyle = "#8bc8ff";
-    ctx.lineWidth = 4;
+    // Drop shadow on countertop/wall
+    ctx.fillStyle = "rgba(35, 20, 10, 0.25)";
     ctx.beginPath();
-    ctx.roundRect(x - 4, y - 4, width + 8, height + 8, 16);
-    ctx.stroke();
-  }
-
-  // Fridge / storage body
-  const bodyGrad = ctx.createLinearGradient(x, y, x + width, y);
-  bodyGrad.addColorStop(0, "#e6f0f7");
-  bodyGrad.addColorStop(1, "#c8dce9");
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = "#6a8ba1";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, width, height, 12);
-  ctx.fill();
-  ctx.stroke();
-
-  // Freezer / upper door line
-  ctx.strokeStyle = "#8faabf";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x + 6, y + 50);
-  ctx.lineTo(x + width - 6, y + 50);
-  ctx.stroke();
-
-  // Door handles
-  ctx.fillStyle = "#5c7a8f";
-  ctx.beginPath();
-  ctx.roundRect(x + 14, y + 18, 8, 22, 4);
-  ctx.roundRect(x + 14, y + 64, 8, 38, 4);
-  ctx.fill();
-
-  // Header label
-  ctx.fillStyle = "#2b4659";
-  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("STORAGE", x + width / 2 + 6, y + 32);
-
-  // Stored quantity badge
-  ctx.fillStyle = "#2a6db0";
-  ctx.beginPath();
-  ctx.roundRect(x + 32, y + 72, width - 50, 46, 10);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`${gameState.storedCount}`, x + 32 + (width - 50) / 2, y + 102);
-
-  ctx.fillStyle = "#dceeff";
-  ctx.font = "600 10px system-ui, -apple-system, sans-serif";
-  ctx.fillText("STORED", x + 32 + (width - 50) / 2, y + 134);
-
-  // Context prompt when near
-  if (near) {
-    ctx.fillStyle = "rgba(44, 32, 22, 0.85)";
-    ctx.beginPath();
-    ctx.roundRect(x + 6, y - 30, width - 12, 24, 6);
+    ctx.roundRect(x + 6, y + 6, width, height, 14);
     ctx.fill();
-    ctx.fillStyle = "#fff6e5";
-    ctx.font = "600 12px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press F to Store", x + width / 2, y - 14);
-  }
 
-  ctx.restore();
+    // Highlight ring when player is near
+    if (near) {
+      ctx.strokeStyle = "#8bc8ff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(x - 4, y - 4, width + 8, height + 8, 16);
+      ctx.stroke();
+    }
+
+    // Fridge / chiller body
+    const bodyGrad = ctx.createLinearGradient(x, y, x + width, y);
+    if (unit.id === "chiller-left") {
+      bodyGrad.addColorStop(0, "#d7eef7");
+      bodyGrad.addColorStop(1, "#a9d2e3");
+    } else {
+      bodyGrad.addColorStop(0, "#e6f0f7");
+      bodyGrad.addColorStop(1, "#c8dce9");
+    }
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = "#6a8ba1";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Freezer / upper door line
+    ctx.strokeStyle = "#8faabf";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 6, y + 50);
+    ctx.lineTo(x + width - 6, y + 50);
+    ctx.stroke();
+
+    // Door handles
+    ctx.fillStyle = "#5c7a8f";
+    ctx.beginPath();
+    ctx.roundRect(x + 14, y + 18, 8, 22, 4);
+    ctx.roundRect(x + 14, y + 64, 8, 38, 4);
+    ctx.fill();
+
+    // Header label
+    ctx.fillStyle = "#2b4659";
+    ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x + width / 2 + 6, y + 32);
+
+    // Stored quantity badge
+    ctx.fillStyle = unit.id === "chiller-left" ? "#1c7a91" : "#2a6db0";
+    ctx.beginPath();
+    ctx.roundRect(x + 32, y + 72, width - 50, 46, 10);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`${stored}`, x + 32 + (width - 50) / 2, y + 102);
+
+    ctx.fillStyle = "#dceeff";
+    ctx.font = "600 10px system-ui, -apple-system, sans-serif";
+    ctx.fillText("STORED", x + 32 + (width - 50) / 2, y + 134);
+
+    // Context prompt when near
+    if (near) {
+      ctx.fillStyle = "rgba(44, 32, 22, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(x + 4, y - 30, width - 8, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = "#fff6e5";
+      ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+      ctx.fillText("Press F to Store", x + width / 2, y - 14);
+    }
+
+    ctx.restore();
+  }
 }
 
 if (consumeBtn) {
@@ -298,6 +356,11 @@ if (consumeBtn) {
 }
 if (storeBtn) {
   storeBtn.addEventListener("click", storeFood);
+}
+if (levelBtn) {
+  levelBtn.addEventListener("click", () => {
+    loadLevel(gameState.level === 1 ? 2 : 1);
+  });
 }
 
 window.addEventListener("keydown", (e) => {
@@ -533,10 +596,14 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function isFoodActive(food) {
+  return !food.minLevel || food.minLevel <= gameState.level;
+}
+
 function checkFoodCollection() {
   const collectRadius = 42;
   for (const food of allFoods) {
-    if (food.collected || food.y < 300) continue; // only collect reachable countertop/ground food
+    if (!isFoodActive(food) || food.collected || food.y < 300) continue; // only collect reachable countertop/ground food
     const dx = player.x - food.x;
     const dy = (player.y - 12) - food.y;
     const distance = Math.hypot(dx, dy);
@@ -601,7 +668,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Level 1", 30, 38);
+  ctx.fillText(`FOOD SPOILAGE — Level ${gameState.level}`, 30, 38);
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -644,7 +711,8 @@ function drawHUD() {
   ctx.fillStyle = "#8bc8ff";
   ctx.fillText(`● Stored qty: ${gameState.storedCount}`, 150, 110);
 
-  // Top-right Level 1 Objectives panel
+  // Top-right Objectives panel
+  const goals = getLevelGoals();
   const objW = 290;
   const objX = GAME_WIDTH - objW - 16;
   const objY = 16;
@@ -658,22 +726,26 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
-  ctx.fillText("LEVEL 1 OBJECTIVES", objX + 16, objY + 26);
+  ctx.fillText(
+    gameState.level === 2 ? "LEVEL 2 OBJECTIVES" : "LEVEL 1 OBJECTIVES",
+    objX + 16,
+    objY + 26
+  );
 
-  const step1Done = gameState.consumedCount >= LEVEL_1_GOALS.consumeTarget;
-  const step2Done = gameState.storedCount >= LEVEL_1_GOALS.storeTarget;
+  const step1Done = gameState.consumedCount >= goals.consumeTarget;
+  const step2Done = gameState.storedCount >= goals.storeTarget;
 
   ctx.font = "600 13px system-ui, -apple-system, sans-serif";
   ctx.fillStyle = step1Done ? "#9be28d" : "#ffe082";
   ctx.fillText(
-    `${step1Done ? "✓" : "1."} Consume food: ${gameState.consumedCount} / ${LEVEL_1_GOALS.consumeTarget}`,
+    `${step1Done ? "✓" : "1."} Consume food: ${gameState.consumedCount} / ${goals.consumeTarget}`,
     objX + 16,
     objY + 52
   );
 
   ctx.fillStyle = step2Done ? "#9be28d" : "#8bc8ff";
   ctx.fillText(
-    `${step2Done ? "✓" : "2."} Store food: ${gameState.storedCount} / ${LEVEL_1_GOALS.storeTarget}`,
+    `${step2Done ? "✓" : "2."} Store food: ${gameState.storedCount} / ${goals.storeTarget}`,
     objX + 16,
     objY + 74
   );
@@ -682,6 +754,7 @@ function drawHUD() {
 }
 
 function drawEndOverlay() {
+  const goals = getLevelGoals();
   const isWin = gameState.screen === "levelComplete";
   const cardW = 460;
   const cardH = 190;
@@ -703,19 +776,29 @@ function drawEndOverlay() {
   ctx.textAlign = "center";
   ctx.fillStyle = isWin ? "#9be28d" : "#ff8a8a";
   ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
-  ctx.fillText(isWin ? "LEVEL 1 COMPLETE!" : "OUT OF ENERGY!", GAME_WIDTH / 2, cardY + 58);
+  ctx.fillText(
+    isWin ? `LEVEL ${gameState.level} COMPLETE!` : "OUT OF ENERGY!",
+    GAME_WIDTH / 2,
+    cardY + 58
+  );
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "600 16px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    `Consumed: ${gameState.consumedCount} / ${LEVEL_1_GOALS.consumeTarget}   •   Stored: ${gameState.storedCount} / ${LEVEL_1_GOALS.storeTarget}`,
+    `Consumed: ${gameState.consumedCount} / ${goals.consumeTarget}   •   Stored: ${gameState.storedCount} / ${goals.storeTarget}`,
     GAME_WIDTH / 2,
     cardY + 105
   );
 
   ctx.fillStyle = "#ffe082";
   ctx.font = "600 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Press R to Restart Level 1", GAME_WIDTH / 2, cardY + 150);
+  ctx.fillText(
+    isWin && gameState.level === 1
+      ? "Press R to Restart  •  Click 'Switch to Level 2'"
+      : `Press R to Restart Level ${gameState.level}`,
+    GAME_WIDTH / 2,
+    cardY + 150
+  );
   ctx.restore();
 }
 
@@ -727,6 +810,10 @@ const freshFoods = [
   { id: "bread-1", type: "bread", name: "Fresh Bread", category: "fresh", x: 640, y: 420, freshness: 100 },
   { id: "cheese-1", type: "cheese", name: "Fresh Cheese", category: "fresh", x: 810, y: 485, freshness: 100 },
   { id: "fish-1", type: "fish", name: "Fresh Fish", category: "fresh", x: 520, y: 495, freshness: 100 },
+  // Extra food items available in Level 2
+  { id: "apple-2", type: "apple", name: "Crisp Apple", category: "fresh", x: 270, y: 420, freshness: 100, minLevel: 2 },
+  { id: "bread-2", type: "bread", name: "Warm Loaf", category: "fresh", x: 430, y: 495, freshness: 100, minLevel: 2 },
+  { id: "tomato-2", type: "tomato", name: "Ripe Tomato", category: "fresh", x: 705, y: 495, freshness: 100, minLevel: 2 },
 ];
 
 const storedFoods = [
@@ -1014,10 +1101,15 @@ function drawFoodShape(food) {
 }
 
 function drawWall() {
-  // Warm cream pantry wall
+  // Warm cream pantry wall in Level 1; cool slate night-pantry wall in Level 2
   const wallGradient = ctx.createLinearGradient(0, 0, 0, 380);
-  wallGradient.addColorStop(0, "#f7f0e1");
-  wallGradient.addColorStop(1, "#e7d8be");
+  if (gameState.level === 2) {
+    wallGradient.addColorStop(0, "#d7e1ea");
+    wallGradient.addColorStop(1, "#b4c5d4");
+  } else {
+    wallGradient.addColorStop(0, "#f7f0e1");
+    wallGradient.addColorStop(1, "#e7d8be");
+  }
   ctx.fillStyle = wallGradient;
   ctx.fillRect(0, 0, GAME_WIDTH, 380);
 
@@ -1058,16 +1150,22 @@ function drawShelf() {
 }
 
 function drawCountertop() {
-  // Countertop surface
+  // Countertop surface (warm wood in Level 1, dark slate oak in Level 2)
   const counterGradient = ctx.createLinearGradient(0, 380, 0, GAME_HEIGHT);
-  counterGradient.addColorStop(0, "#a87444");
-  counterGradient.addColorStop(0.18, "#8f5e34");
-  counterGradient.addColorStop(1, "#5c3a1e");
+  if (gameState.level === 2) {
+    counterGradient.addColorStop(0, "#5c6b78");
+    counterGradient.addColorStop(0.18, "#43515c");
+    counterGradient.addColorStop(1, "#2a333b");
+  } else {
+    counterGradient.addColorStop(0, "#a87444");
+    counterGradient.addColorStop(0.18, "#8f5e34");
+    counterGradient.addColorStop(1, "#5c3a1e");
+  }
   ctx.fillStyle = counterGradient;
   ctx.fillRect(0, 380, GAME_WIDTH, GAME_HEIGHT - 380);
 
   // Top edge highlight
-  ctx.fillStyle = "#c99663";
+  ctx.fillStyle = gameState.level === 2 ? "#7f92a3" : "#c99663";
   ctx.fillRect(0, 380, GAME_WIDTH, 10);
 
   // Subtle wood grain lines
@@ -1151,7 +1249,7 @@ function render(timestamp) {
     drawStorageArea();
 
     // Depth-sort countertop foods, static obstacles, and the player by y coordinate
-    const counterFoods = allFoods.filter((f) => !f.collected && f.y >= 300);
+    const counterFoods = allFoods.filter((f) => isFoodActive(f) && !f.collected && f.y >= 300);
     const drawables = [
       ...counterFoods.map((food) => ({ y: food.y, draw: () => drawFoodShape(food) })),
       ...obstacles.map((obs) => ({ y: obs.y + obs.height, draw: () => drawObstacle(obs) })),

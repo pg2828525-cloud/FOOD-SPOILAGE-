@@ -34,7 +34,8 @@ body {
 }
 
 #consumeBtn,
-#storeBtn {
+#storeBtn,
+#levelBtn {
   padding: 10px 22px;
   font-size: 15px;
   font-weight: 600;
@@ -43,6 +44,11 @@ body {
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+#levelBtn {
+  background: linear-gradient(180deg, #8c62d4 0%, #633ea6 100%);
+  border: 2px solid #c3a6f5;
 }
 
 #consumeBtn {
@@ -56,18 +62,21 @@ body {
 }
 
 #consumeBtn:hover:not(:disabled),
-#storeBtn:hover:not(:disabled) {
+#storeBtn:hover:not(:disabled),
+#levelBtn:hover:not(:disabled) {
   filter: brightness(1.08);
   transform: translateY(-1px);
 }
 
 #consumeBtn:active:not(:disabled),
-#storeBtn:active:not(:disabled) {
+#storeBtn:active:not(:disabled),
+#levelBtn:active:not(:disabled) {
   transform: translateY(1px);
 }
 
 #consumeBtn:disabled,
-#storeBtn:disabled {
+#storeBtn:disabled,
+#levelBtn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
