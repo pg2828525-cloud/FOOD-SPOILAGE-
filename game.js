@@ -17,7 +17,7 @@ const LEVEL_GOALS = {
 };
 
 const gameState = {
-  phase: 15,
+  phase: 16,
   level: 1,
   screen: "playing", // "playing" | "levelComplete" | "gameover"
   time: 0,
@@ -26,6 +26,7 @@ const gameState = {
   inventoryCapacity: 3,
   consumedCount: 0,
   storedCount: 0,
+  score: 0,
   energy: 75,
   maxEnergy: 100,
   energyDrainRate: 2.5, // energy lost per second
@@ -218,11 +219,12 @@ function storeFood() {
   gameState.collected -= 1;
   gameState.storedCount += 1;
   targetStorage.stored += 1;
+  gameState.score += 25;
 
   pickupPopups.push({
     x: targetStorage.x + targetStorage.width / 2,
     y: targetStorage.y - 8,
-    text: `Stored! (${gameState.storedCount})`,
+    text: `Stored! +25 pts`,
     life: 1.0,
   });
 
@@ -251,6 +253,7 @@ function resetLevel() {
   gameState.collected = 0;
   gameState.consumedCount = 0;
   gameState.storedCount = 0;
+  gameState.score = 0;
   gameState.energy = 75;
   pickupPopups.length = 0;
 
@@ -266,6 +269,7 @@ function resetLevel() {
     food.collected = false;
     food.freshness = 100;
     food.spoiled = false;
+    food.spoilPenalized = false;
   }
 }
 
@@ -748,10 +752,12 @@ function checkFoodCollection() {
 
       food.collected = true;
       gameState.collected += 1;
+      const pts = food.spoiled ? -10 : 10;
+      gameState.score = Math.max(0, gameState.score + pts);
       pickupPopups.push({
         x: food.x,
         y: food.y - 24,
-        text: `+1 ${food.name}`,
+        text: pts > 0 ? `+${pts} pts (${food.name})` : `${pts} pts (Spoiled!)`,
         life: 1.0,
       });
     }
@@ -805,7 +811,13 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`FOOD SPOILAGE — Level ${gameState.level}`, 30, 38);
+  ctx.fillText(`FOOD SPOILAGE — Lvl ${gameState.level}`, 30, 38);
+
+  ctx.fillStyle = "#ffe082";
+  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`Score: ${gameState.score}`, 332, 38);
+  ctx.textAlign = "left";
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -928,7 +940,7 @@ function drawEndOverlay() {
   ctx.fillStyle = "#fff6e5";
   ctx.font = "600 16px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    `Consumed: ${gameState.consumedCount} / ${goals.consumeTarget}   •   Stored: ${gameState.storedCount} / ${goals.storeTarget}`,
+    `Score: ${gameState.score}   •   Consumed: ${gameState.consumedCount}   •   Stored: ${gameState.storedCount}`,
     GAME_WIDTH / 2,
     cardY + 105
   );
@@ -993,7 +1005,19 @@ function updateSpoilage(dt) {
     const isOutsideStorage = food.y >= 300;
     const decayRate = isOutsideStorage ? 8.0 : 1.2;
     food.freshness = Math.max(0, food.freshness - decayRate * dt);
-    food.spoiled = food.freshness <= 0;
+    if (food.freshness <= 0 && !food.spoiled) {
+      food.spoiled = true;
+      if (!food.spoilPenalized) {
+        food.spoilPenalized = true;
+        gameState.score = Math.max(0, gameState.score - 15);
+        pickupPopups.push({
+          x: food.x,
+          y: food.y - 36,
+          text: "Spoiled! -15 pts",
+          life: 1.1,
+        });
+      }
+    }
   }
 }
 
