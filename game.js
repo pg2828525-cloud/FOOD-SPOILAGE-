@@ -123,8 +123,132 @@ function consumeFood() {
   });
 }
 
+function isNearStorage() {
+  const centerX = storageArea.x + storageArea.width / 2;
+  const frontY = storageArea.y + storageArea.height;
+  return Math.hypot(player.x - centerX, player.y - frontY) <= storageArea.interactRadius;
+}
+
+function storeFood() {
+  if (gameState.screen !== "playing") return;
+
+  if (!isNearStorage()) {
+    pickupPopups.push({
+      x: player.x,
+      y: player.y - 86,
+      text: "Move closer to Storage!",
+      life: 0.9,
+    });
+    return;
+  }
+
+  if (gameState.collected <= 0) {
+    pickupPopups.push({
+      x: player.x,
+      y: player.y - 86,
+      text: "No food to store!",
+      life: 0.9,
+    });
+    return;
+  }
+
+  gameState.collected -= 1;
+  gameState.storedCount += 1;
+
+  pickupPopups.push({
+    x: storageArea.x + storageArea.width / 2,
+    y: storageArea.y - 8,
+    text: `Stored! (${gameState.storedCount})`,
+    life: 1.0,
+  });
+}
+
+function drawStorageArea() {
+  const { x, y, width, height } = storageArea;
+  const near = isNearStorage();
+
+  ctx.save();
+
+  // Drop shadow on countertop/wall
+  ctx.fillStyle = "rgba(35, 20, 10, 0.25)";
+  ctx.beginPath();
+  ctx.roundRect(x + 6, y + 6, width, height, 14);
+  ctx.fill();
+
+  // Highlight ring when player is near
+  if (near) {
+    ctx.strokeStyle = "#8bc8ff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(x - 4, y - 4, width + 8, height + 8, 16);
+    ctx.stroke();
+  }
+
+  // Fridge / storage body
+  const bodyGrad = ctx.createLinearGradient(x, y, x + width, y);
+  bodyGrad.addColorStop(0, "#e6f0f7");
+  bodyGrad.addColorStop(1, "#c8dce9");
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = "#6a8ba1";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  // Freezer / upper door line
+  ctx.strokeStyle = "#8faabf";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 6, y + 50);
+  ctx.lineTo(x + width - 6, y + 50);
+  ctx.stroke();
+
+  // Door handles
+  ctx.fillStyle = "#5c7a8f";
+  ctx.beginPath();
+  ctx.roundRect(x + 14, y + 18, 8, 22, 4);
+  ctx.roundRect(x + 14, y + 64, 8, 38, 4);
+  ctx.fill();
+
+  // Header label
+  ctx.fillStyle = "#2b4659";
+  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("STORAGE", x + width / 2 + 6, y + 32);
+
+  // Stored quantity badge
+  ctx.fillStyle = "#2a6db0";
+  ctx.beginPath();
+  ctx.roundRect(x + 32, y + 72, width - 50, 46, 10);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`${gameState.storedCount}`, x + 32 + (width - 50) / 2, y + 102);
+
+  ctx.fillStyle = "#dceeff";
+  ctx.font = "600 10px system-ui, -apple-system, sans-serif";
+  ctx.fillText("STORED", x + 32 + (width - 50) / 2, y + 134);
+
+  // Context prompt when near
+  if (near) {
+    ctx.fillStyle = "rgba(44, 32, 22, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y - 30, width - 12, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = "#fff6e5";
+    ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press F to Store", x + width / 2, y - 14);
+  }
+
+  ctx.restore();
+}
+
 if (consumeBtn) {
   consumeBtn.addEventListener("click", consumeFood);
+}
+if (storeBtn) {
+  storeBtn.addEventListener("click", storeFood);
 }
 
 window.addEventListener("keydown", (e) => {
@@ -132,6 +256,9 @@ window.addEventListener("keydown", (e) => {
   if (!e.repeat && (e.key === "e" || e.key === "E" || e.key === " ")) {
     if (e.key === " ") e.preventDefault();
     consumeFood();
+  }
+  if (!e.repeat && (e.key === "f" || e.key === "F")) {
+    storeFood();
   }
 });
 window.addEventListener("keyup", (e) => handleKeyChange(e, false));
@@ -305,6 +432,9 @@ function drawHUD() {
   if (consumeBtn) {
     consumeBtn.disabled = gameState.collected <= 0 || gameState.energy >= gameState.maxEnergy;
   }
+  if (storeBtn) {
+    storeBtn.disabled = gameState.collected <= 0 || !isNearStorage();
+  }
 
   ctx.save();
   ctx.fillStyle = "rgba(44, 32, 22, 0.78)";
@@ -317,7 +447,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 5", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Phase 6", 30, 38);
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -358,7 +488,7 @@ function drawHUD() {
   ctx.font = "500 13px system-ui, -apple-system, sans-serif";
   ctx.fillText(`● Fresh left: ${remainingFresh}`, 30, 110);
   ctx.fillStyle = "#8bc8ff";
-  ctx.fillText(`● Stored: ${remainingStored}`, 150, 110);
+  ctx.fillText(`● Stored qty: ${gameState.storedCount}`, 150, 110);
   ctx.restore();
 }
 
@@ -377,7 +507,7 @@ const storedFoods = [
   { id: "jar-1", type: "jar", name: "Pickled Jar", category: "stored", x: 360, y: 150, freshness: 100 },
   { id: "can-1", type: "can", name: "Canned Soup", category: "stored", x: 540, y: 150, freshness: 100 },
   { id: "cereal-1", type: "box", name: "Grain Box", category: "stored", x: 720, y: 150, freshness: 100 },
-  { id: "milk-2", type: "milk", name: "Stored Milk", category: "stored", x: 845, y: 405, freshness: 100 },
+  { id: "milk-2", type: "milk", name: "Stored Milk", category: "stored", x: 735, y: 415, freshness: 100 },
 ];
 
 const allFoods = [...freshFoods, ...storedFoods];
@@ -724,6 +854,9 @@ function render(timestamp) {
     for (const food of shelfFoods) {
       drawFoodShape(food);
     }
+
+    // Draw storage area (fridge / pantry)
+    drawStorageArea();
 
     // Depth-sort countertop foods with the player by y coordinate
     const counterFoods = allFoods.filter((f) => !f.collected && f.y >= 300);
