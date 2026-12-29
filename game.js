@@ -75,6 +75,114 @@ const storageArea = {
 };
 
 const pickupPopups = [];
+const particles = [];
+
+// --- Phase 19: Web Audio Sound Effects (zero external files) ---
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0, slideTo = null) {
+  const ctxAudio = ensureAudio();
+  if (!ctxAudio) return;
+
+  const now = ctxAudio.currentTime + delay;
+  const osc = ctxAudio.createOscillator();
+  const gain = ctxAudio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  if (slideTo !== null) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+  }
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctxAudio.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playSound(kind) {
+  switch (kind) {
+    case "collect":
+      playTone(520, 0.09, "triangle", 0.09, 0, 740);
+      playTone(780, 0.12, "sine", 0.07, 0.06);
+      break;
+    case "consume":
+      playTone(380, 0.09, "sine", 0.09, 0, 520);
+      playTone(540, 0.16, "triangle", 0.08, 0.08, 720);
+      break;
+    case "store":
+      playTone(440, 0.08, "square", 0.05, 0);
+      playTone(660, 0.14, "sine", 0.08, 0.06, 880);
+      break;
+    case "spoil":
+      playTone(210, 0.22, "sawtooth", 0.05, 0, 110);
+      break;
+    case "hit":
+      playTone(160, 0.18, "sawtooth", 0.08, 0, 70);
+      break;
+    case "win":
+      playTone(523, 0.12, "triangle", 0.08, 0);
+      playTone(659, 0.12, "triangle", 0.08, 0.1);
+      playTone(784, 0.22, "triangle", 0.09, 0.2);
+      break;
+    case "lose":
+      playTone(320, 0.18, "sawtooth", 0.06, 0, 220);
+      playTone(220, 0.28, "sawtooth", 0.06, 0.16, 130);
+      break;
+  }
+}
+
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const speed = 45 + Math.random() * 90;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 35,
+      size: 3 + Math.random() * 3.5,
+      color,
+      life: 0.55 + Math.random() * 0.35,
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 120 * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+}
+
+function drawParticles() {
+  ctx.save();
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4));
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 // Movement boundaries (keep player within the canvas and on the countertop area)
 const BOUNDS = {
@@ -169,6 +277,9 @@ function consumeFood() {
   const gain = 20;
   gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + gain);
 
+  playSound("consume");
+  spawnParticles(player.x, player.y - 45, "#7be37d", 12);
+
   pickupPopups.push({
     x: player.x,
     y: player.y - 86,
@@ -222,6 +333,9 @@ function storeFood() {
   gameState.storedCount += 1;
   targetStorage.stored += 1;
   gameState.score += 25;
+
+  playSound("store");
+  spawnParticles(targetStorage.x + targetStorage.width / 2, targetStorage.y + 80, "#8bc8ff", 14);
 
   pickupPopups.push({
     x: targetStorage.x + targetStorage.width / 2,
@@ -433,6 +547,9 @@ function updateHazards(dt) {
       gameState.energy = Math.max(0, gameState.energy - damage);
       player.hitCooldown = 1.2;
 
+      playSound("hit");
+      spawnParticles(player.x, player.y - 30, "#ff6b6b", 12);
+
       pickupPopups.push({
         x: player.x,
         y: player.y - 86,
@@ -441,6 +558,8 @@ function updateHazards(dt) {
       });
 
       if (gameState.energy <= 0 && gameState.screen === "playing") {
+        playSound("lose");
+        gameState.gameoverReason = "energy";
         gameState.screen = "gameover";
       }
     }
@@ -768,6 +887,8 @@ function checkFoodCollection() {
       gameState.collected += 1;
       const pts = food.spoiled ? -10 : 10;
       gameState.score = Math.max(0, gameState.score + pts);
+      playSound(food.spoiled ? "spoil" : "collect");
+      spawnParticles(food.x, food.y - 12, food.spoiled ? "#86a84e" : "#ffe082", 10);
       pickupPopups.push({
         x: food.x,
         y: food.y - 24,
@@ -1080,6 +1201,8 @@ function updateSpoilage(dt) {
       if (!food.spoilPenalized) {
         food.spoilPenalized = true;
         gameState.score = Math.max(0, gameState.score - 15);
+        playSound("spoil");
+        spawnParticles(food.x, food.y - 16, "#7a9e3a", 8);
         pickupPopups.push({
           x: food.x,
           y: food.y - 36,
@@ -1479,6 +1602,7 @@ function render(timestamp) {
     updateSpoilage(dt);
     updateHazards(dt);
     checkFoodCollection();
+    updateParticles(dt);
     updatePopups(dt);
   }
 
@@ -1513,6 +1637,7 @@ function render(timestamp) {
       item.draw();
     }
 
+    drawParticles();
     drawPopups();
     drawHUD();
 
