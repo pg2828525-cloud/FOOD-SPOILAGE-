@@ -17,17 +17,19 @@ const LEVEL_GOALS = {
 };
 
 const gameState = {
-  phase: 11,
+  phase: 15,
   level: 1,
   screen: "playing", // "playing" | "levelComplete" | "gameover"
   time: 0,
   lastTimestamp: 0,
   collected: 0,
+  inventoryCapacity: 3,
   consumedCount: 0,
   storedCount: 0,
   energy: 75,
   maxEnergy: 100,
   energyDrainRate: 2.5, // energy lost per second
+  inventoryFullPopupCooldown: 0,
 };
 
 // Active storage areas (Level 1 has 1 fridge; Level 2 adds a second Chiller on the left)
@@ -731,6 +733,19 @@ function checkFoodCollection() {
     const distance = Math.hypot(dx, dy);
 
     if (distance <= collectRadius) {
+      if (gameState.collected >= gameState.inventoryCapacity) {
+        if (gameState.inventoryFullPopupCooldown <= 0) {
+          pickupPopups.push({
+            x: player.x,
+            y: player.y - 86,
+            text: `Inventory Full! (${gameState.collected}/${gameState.inventoryCapacity})`,
+            life: 0.9,
+          });
+          gameState.inventoryFullPopupCooldown = 1.0;
+        }
+        continue;
+      }
+
       food.collected = true;
       gameState.collected += 1;
       pickupPopups.push({
@@ -821,17 +836,27 @@ function drawHUD() {
   ctx.stroke();
 
   ctx.fillStyle = "#ffe082";
-  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Collected: ${gameState.collected}`, 30, 86);
-  ctx.fillStyle = "#d9cbb3";
-  ctx.font = "500 12px system-ui, -apple-system, sans-serif";
-  ctx.fillText("(Press E or Space to eat)", 135, 86);
+  ctx.font = "bold 13px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Available: ${gameState.collected}/${gameState.inventoryCapacity}`, 30, 86);
+
+  // Inventory slot indicator boxes
+  for (let i = 0; i < gameState.inventoryCapacity; i++) {
+    const sx = 152 + i * 20;
+    const sy = 75;
+    ctx.fillStyle = i < gameState.collected ? "#ffe082" : "#241a12";
+    ctx.strokeStyle = "#d9b382";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(sx, sy, 14, 14, 3);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   ctx.fillStyle = "#9be28d";
-  ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`● Fresh left: ${remainingFresh}`, 30, 110);
+  ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`● Consumed: ${gameState.consumedCount}`, 30, 110);
   ctx.fillStyle = "#8bc8ff";
-  ctx.fillText(`● Stored qty: ${gameState.storedCount}`, 150, 110);
+  ctx.fillText(`● Stored: ${gameState.storedCount}`, 150, 110);
 
   // Top-right Objectives panel
   const goals = getLevelGoals();
@@ -1350,6 +1375,9 @@ function render(timestamp) {
   gameState.time = timestamp * 0.001;
 
   if (gameState.screen === "playing") {
+    if (gameState.inventoryFullPopupCooldown > 0) {
+      gameState.inventoryFullPopupCooldown = Math.max(0, gameState.inventoryFullPopupCooldown - dt);
+    }
     updatePlayer(dt);
     updateEnergy(dt);
     updateSpoilage(dt);
