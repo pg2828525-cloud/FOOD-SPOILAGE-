@@ -12,8 +12,8 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const LEVEL_GOALS = {
-  1: { consumeTarget: 2, storeTarget: 2 },
-  2: { consumeTarget: 3, storeTarget: 4 },
+  1: { consumeTarget: 2, storeTarget: 2, minEnergyTarget: 40 },
+  2: { consumeTarget: 3, storeTarget: 4, minEnergyTarget: 50 },
 };
 
 const gameState = {
@@ -229,11 +229,9 @@ function storeFood() {
 
 function checkLevelCompletion() {
   const goals = getLevelGoals();
-  if (
-    gameState.screen === "playing" &&
-    gameState.consumedCount >= goals.consumeTarget &&
-    gameState.storedCount >= goals.storeTarget
-  ) {
+  const target1Met = gameState.storedCount >= goals.storeTarget;
+  const target2Met = gameState.energy >= goals.minEnergyTarget;
+  if (gameState.screen === "playing" && target1Met && target2Met) {
     gameState.screen = "levelComplete";
   }
 }
@@ -850,26 +848,22 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
-  ctx.fillText(
-    gameState.level === 2 ? "LEVEL 2 OBJECTIVES" : "LEVEL 1 OBJECTIVES",
-    objX + 16,
-    objY + 26
-  );
+  ctx.fillText(`DUAL TARGETS — LEVEL ${gameState.level}`, objX + 16, objY + 26);
 
-  const step1Done = gameState.consumedCount >= goals.consumeTarget;
-  const step2Done = gameState.storedCount >= goals.storeTarget;
+  const storeDone = gameState.storedCount >= goals.storeTarget;
+  const energyDone = gameState.energy >= goals.minEnergyTarget;
 
   ctx.font = "600 13px system-ui, -apple-system, sans-serif";
-  ctx.fillStyle = step1Done ? "#9be28d" : "#ffe082";
+  ctx.fillStyle = storeDone ? "#9be28d" : "#8bc8ff";
   ctx.fillText(
-    `${step1Done ? "✓" : "1."} Consume food: ${gameState.consumedCount} / ${goals.consumeTarget}`,
+    `${storeDone ? "✓" : "1."} Collect & Store: ${gameState.storedCount} / ${goals.storeTarget}`,
     objX + 16,
     objY + 52
   );
 
-  ctx.fillStyle = step2Done ? "#9be28d" : "#8bc8ff";
+  ctx.fillStyle = energyDone ? "#9be28d" : "#ffe082";
   ctx.fillText(
-    `${step2Done ? "✓" : "2."} Store food: ${gameState.storedCount} / ${goals.storeTarget}`,
+    `${energyDone ? "✓" : "2."} Keep Energy ≥ ${goals.minEnergyTarget} (${Math.round(gameState.energy)})`,
     objX + 16,
     objY + 74
   );
