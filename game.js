@@ -1,5 +1,5 @@
-// Phase 7: Spoilage System
-// Gradually decreases food freshness over time and changes appearance when spoiled.
+// Phase 8: Energy Management
+// Player energy gradually drains over time; consuming food restores energy.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -10,14 +10,15 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const gameState = {
-  phase: 7,
+  phase: 8,
   screen: "playing",
   time: 0,
   lastTimestamp: 0,
   collected: 0,
   storedCount: 0,
-  energy: 50,
+  energy: 75,
   maxEnergy: 100,
+  energyDrainRate: 2.5, // energy lost per second
 };
 
 // Storage area (cooling pantry / fridge on the right side of the countertop)
@@ -263,6 +264,10 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("keyup", (e) => handleKeyChange(e, false));
 
+function updateEnergy(dt) {
+  gameState.energy = Math.max(0, gameState.energy - gameState.energyDrainRate * dt);
+}
+
 function updatePlayer(dt) {
   let dx = 0;
   let dy = 0;
@@ -447,7 +452,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 7", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Phase 8", 30, 38);
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -900,6 +905,7 @@ function render(timestamp) {
 
   if (gameState.screen === "playing") {
     updatePlayer(dt);
+    updateEnergy(dt);
     updateSpoilage(dt);
     checkFoodCollection();
     updatePopups(dt);
