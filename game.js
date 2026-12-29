@@ -1,5 +1,5 @@
-// Phase 9: Static Obstacles
-// Adds stationary kitchen obstacles (boxes, divider wall, crate) with smooth collision resolution.
+// Phase 10: Level 1 Completion
+// Combines movement, collection, consumption, storage, spoilage, energy, and obstacles with a two-step objective.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -9,12 +9,18 @@ const storeBtn = document.getElementById("storeBtn");
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
+const LEVEL_1_GOALS = {
+  consumeTarget: 2,
+  storeTarget: 2,
+};
+
 const gameState = {
-  phase: 9,
-  screen: "playing",
+  phase: 10,
+  screen: "playing", // "playing" | "levelComplete" | "gameover"
   time: 0,
   lastTimestamp: 0,
   collected: 0,
+  consumedCount: 0,
   storedCount: 0,
   energy: 75,
   maxEnergy: 100,
@@ -120,6 +126,7 @@ function consumeFood() {
   }
 
   gameState.collected -= 1;
+  gameState.consumedCount += 1;
   const gain = 20;
   gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + gain);
 
@@ -129,6 +136,8 @@ function consumeFood() {
     text: `+${gain} Energy!`,
     life: 1.0,
   });
+
+  checkLevelCompletion();
 }
 
 function isNearStorage() {
@@ -169,6 +178,38 @@ function storeFood() {
     text: `Stored! (${gameState.storedCount})`,
     life: 1.0,
   });
+
+  checkLevelCompletion();
+}
+
+function checkLevelCompletion() {
+  if (
+    gameState.screen === "playing" &&
+    gameState.consumedCount >= LEVEL_1_GOALS.consumeTarget &&
+    gameState.storedCount >= LEVEL_1_GOALS.storeTarget
+  ) {
+    gameState.screen = "levelComplete";
+  }
+}
+
+function resetLevel() {
+  gameState.screen = "playing";
+  gameState.collected = 0;
+  gameState.consumedCount = 0;
+  gameState.storedCount = 0;
+  gameState.energy = 75;
+  pickupPopups.length = 0;
+
+  player.x = GAME_WIDTH / 2;
+  player.y = 455;
+  player.facing = 1;
+  player.walkCycle = 0;
+
+  for (const food of allFoods) {
+    food.collected = false;
+    food.freshness = 100;
+    food.spoiled = false;
+  }
 }
 
 function drawStorageArea() {
@@ -268,11 +309,17 @@ window.addEventListener("keydown", (e) => {
   if (!e.repeat && (e.key === "f" || e.key === "F")) {
     storeFood();
   }
+  if (!e.repeat && (e.key === "r" || e.key === "R") && gameState.screen !== "playing") {
+    resetLevel();
+  }
 });
 window.addEventListener("keyup", (e) => handleKeyChange(e, false));
 
 function updateEnergy(dt) {
   gameState.energy = Math.max(0, gameState.energy - gameState.energyDrainRate * dt);
+  if (gameState.energy <= 0 && gameState.screen === "playing") {
+    gameState.screen = "gameover";
+  }
 }
 
 function drawObstacle(obs) {
@@ -554,7 +601,7 @@ function drawHUD() {
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText("FOOD SPOILAGE — Phase 9", 30, 38);
+  ctx.fillText("FOOD SPOILAGE — Level 1", 30, 38);
 
   // Energy bar
   const energyRatio = gameState.energy / gameState.maxEnergy;
@@ -596,6 +643,79 @@ function drawHUD() {
   ctx.fillText(`● Fresh left: ${remainingFresh}`, 30, 110);
   ctx.fillStyle = "#8bc8ff";
   ctx.fillText(`● Stored qty: ${gameState.storedCount}`, 150, 110);
+
+  // Top-right Level 1 Objectives panel
+  const objW = 290;
+  const objX = GAME_WIDTH - objW - 16;
+  const objY = 16;
+  ctx.fillStyle = "rgba(44, 32, 22, 0.78)";
+  ctx.strokeStyle = "#d9b382";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(objX, objY, objW, 88, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#fff6e5";
+  ctx.font = "bold 14px system-ui, -apple-system, sans-serif";
+  ctx.fillText("LEVEL 1 OBJECTIVES", objX + 16, objY + 26);
+
+  const step1Done = gameState.consumedCount >= LEVEL_1_GOALS.consumeTarget;
+  const step2Done = gameState.storedCount >= LEVEL_1_GOALS.storeTarget;
+
+  ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = step1Done ? "#9be28d" : "#ffe082";
+  ctx.fillText(
+    `${step1Done ? "✓" : "1."} Consume food: ${gameState.consumedCount} / ${LEVEL_1_GOALS.consumeTarget}`,
+    objX + 16,
+    objY + 52
+  );
+
+  ctx.fillStyle = step2Done ? "#9be28d" : "#8bc8ff";
+  ctx.fillText(
+    `${step2Done ? "✓" : "2."} Store food: ${gameState.storedCount} / ${LEVEL_1_GOALS.storeTarget}`,
+    objX + 16,
+    objY + 74
+  );
+
+  ctx.restore();
+}
+
+function drawEndOverlay() {
+  const isWin = gameState.screen === "levelComplete";
+  const cardW = 460;
+  const cardH = 190;
+  const cardX = (GAME_WIDTH - cardW) / 2;
+  const cardY = (GAME_HEIGHT - cardH) / 2 - 20;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(20, 14, 10, 0.55)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  ctx.fillStyle = "rgba(44, 32, 22, 0.94)";
+  ctx.strokeStyle = isWin ? "#9be28d" : "#e05252";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = isWin ? "#9be28d" : "#ff8a8a";
+  ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
+  ctx.fillText(isWin ? "LEVEL 1 COMPLETE!" : "OUT OF ENERGY!", GAME_WIDTH / 2, cardY + 58);
+
+  ctx.fillStyle = "#fff6e5";
+  ctx.font = "600 16px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `Consumed: ${gameState.consumedCount} / ${LEVEL_1_GOALS.consumeTarget}   •   Stored: ${gameState.storedCount} / ${LEVEL_1_GOALS.storeTarget}`,
+    GAME_WIDTH / 2,
+    cardY + 105
+  );
+
+  ctx.fillStyle = "#ffe082";
+  ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Press R to Restart Level 1", GAME_WIDTH / 2, cardY + 150);
   ctx.restore();
 }
 
@@ -1044,6 +1164,10 @@ function render(timestamp) {
 
     drawPopups();
     drawHUD();
+
+    if (gameState.screen === "levelComplete" || gameState.screen === "gameover") {
+      drawEndOverlay();
+    }
   }
 
   requestAnimationFrame(render);
