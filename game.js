@@ -12,16 +12,18 @@ const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
 const LEVEL_GOALS = {
-  1: { consumeTarget: 2, storeTarget: 2, minEnergyTarget: 40 },
-  2: { consumeTarget: 3, storeTarget: 4, minEnergyTarget: 50 },
+  1: { consumeTarget: 2, storeTarget: 2, minEnergyTarget: 40, timeLimit: 90 },
+  2: { consumeTarget: 3, storeTarget: 4, minEnergyTarget: 50, timeLimit: 110 },
 };
 
 const gameState = {
-  phase: 16,
+  phase: 17,
   level: 1,
   screen: "playing", // "playing" | "levelComplete" | "gameover"
+  gameoverReason: "energy", // "energy" | "time"
   time: 0,
   lastTimestamp: 0,
+  timeRemaining: 90,
   collected: 0,
   inventoryCapacity: 3,
   consumedCount: 0,
@@ -249,7 +251,10 @@ function loadLevel(levelNumber) {
 }
 
 function resetLevel() {
+  const goals = getLevelGoals();
   gameState.screen = "playing";
+  gameState.gameoverReason = "energy";
+  gameState.timeRemaining = goals.timeLimit;
   gameState.collected = 0;
   gameState.consumedCount = 0;
   gameState.storedCount = 0;
@@ -506,9 +511,18 @@ function drawHazard(h) {
   ctx.restore();
 }
 
+function updateTimer(dt) {
+  gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
+  if (gameState.timeRemaining <= 0 && gameState.screen === "playing") {
+    gameState.gameoverReason = "time";
+    gameState.screen = "gameover";
+  }
+}
+
 function updateEnergy(dt) {
   gameState.energy = Math.max(0, gameState.energy - gameState.energyDrainRate * dt);
   if (gameState.energy <= 0 && gameState.screen === "playing") {
+    gameState.gameoverReason = "energy";
     gameState.screen = "gameover";
   }
 }
@@ -805,7 +819,7 @@ function drawHUD() {
   ctx.strokeStyle = "#d9b382";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 330, 118, 10);
+  ctx.roundRect(16, 16, 330, 124, 10);
   ctx.fill();
   ctx.stroke();
 
@@ -870,6 +884,45 @@ function drawHUD() {
   ctx.fillStyle = "#8bc8ff";
   ctx.fillText(`● Stored: ${gameState.storedCount}`, 150, 110);
 
+  // Average freshness of remaining uncollected countertop food
+  const activeCounterFoods = allFoods.filter((f) => isFoodActive(f) && !f.collected && f.y >= 300);
+  const avgFreshness =
+    activeCounterFoods.length > 0
+      ? activeCounterFoods.reduce((sum, f) => sum + f.freshness, 0) / activeCounterFoods.length
+      : 0;
+
+  ctx.fillStyle = "#e5c290";
+  ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Avg Freshness: ${Math.round(avgFreshness)}%`, 30, 128);
+
+  // Top-center Countdown Timer pill
+  const mins = Math.floor(gameState.timeRemaining / 60);
+  const secs = Math.floor(gameState.timeRemaining % 60);
+  const timeText = `${mins}:${secs.toString().padStart(2, "0")}`;
+  const isLow = gameState.timeRemaining <= 10;
+  const isWarn = gameState.timeRemaining <= 20;
+
+  ctx.fillStyle = isLow
+    ? "rgba(168, 36, 36, 0.9)"
+    : isWarn
+      ? "rgba(168, 110, 20, 0.88)"
+      : "rgba(44, 32, 22, 0.82)";
+  ctx.strokeStyle = isLow ? "#ff8a8a" : isWarn ? "#ffe082" : "#d9b382";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(GAME_WIDTH / 2 - 62, 16, 124, 48, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#e5c290";
+  ctx.font = "600 10px system-ui, -apple-system, sans-serif";
+  ctx.fillText("TIME LEFT", GAME_WIDTH / 2, 32);
+  ctx.fillStyle = "#fff6e5";
+  ctx.font = "bold 20px system-ui, -apple-system, sans-serif";
+  ctx.fillText(timeText, GAME_WIDTH / 2, 54);
+  ctx.textAlign = "left";
+
   // Top-right Objectives panel
   const goals = getLevelGoals();
   const objW = 290;
@@ -932,7 +985,11 @@ function drawEndOverlay() {
   ctx.fillStyle = isWin ? "#9be28d" : "#ff8a8a";
   ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    isWin ? `LEVEL ${gameState.level} COMPLETE!` : "OUT OF ENERGY!",
+    isWin
+      ? `LEVEL ${gameState.level} COMPLETE!`
+      : gameState.gameoverReason === "time"
+        ? "TIME'S UP!"
+        : "OUT OF ENERGY!",
     GAME_WIDTH / 2,
     cardY + 58
   );
@@ -1403,6 +1460,7 @@ function render(timestamp) {
       gameState.inventoryFullPopupCooldown = Math.max(0, gameState.inventoryFullPopupCooldown - dt);
     }
     updatePlayer(dt);
+    updateTimer(dt);
     updateEnergy(dt);
     updateSpoilage(dt);
     updateHazards(dt);
