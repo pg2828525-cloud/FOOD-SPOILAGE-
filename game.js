@@ -983,16 +983,15 @@ function drawEndOverlay() {
 
   ctx.textAlign = "center";
   ctx.fillStyle = isWin ? "#9be28d" : "#ff8a8a";
-  ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
-  ctx.fillText(
-    isWin
-      ? `LEVEL ${gameState.level} COMPLETE!`
-      : gameState.gameoverReason === "time"
-        ? "TIME'S UP!"
-        : "OUT OF ENERGY!",
-    GAME_WIDTH / 2,
-    cardY + 58
-  );
+  ctx.font = "bold 34px system-ui, -apple-system, sans-serif";
+  const headline = isWin
+    ? `VICTORY! — LEVEL ${gameState.level}`
+    : gameState.gameoverReason === "time"
+      ? "GAME OVER — TIME'S UP!"
+      : gameState.gameoverReason === "spoiled"
+        ? "GAME OVER — FOOD SPOILED!"
+        : "GAME OVER — NO ENERGY!";
+  ctx.fillText(headline, GAME_WIDTH / 2, cardY + 58);
 
   ctx.fillStyle = "#fff6e5";
   ctx.font = "600 16px system-ui, -apple-system, sans-serif";
@@ -1054,6 +1053,20 @@ function getFreshnessInfo(food) {
   return { label: food.category === "fresh" ? "FRESH" : "STORED", color: "#45b84b", textColor: "#246e28" };
 }
 
+function checkCriticalFailure() {
+  if (gameState.screen !== "playing") return;
+  const goals = getLevelGoals();
+  const unspoiledOnCounter = allFoods.filter(
+    (f) => isFoodActive(f) && !f.collected && !f.spoiled && f.y >= 300
+  ).length;
+  const maxPossibleStored = gameState.storedCount + gameState.collected + unspoiledOnCounter;
+
+  if (maxPossibleStored < goals.storeTarget) {
+    gameState.gameoverReason = "spoiled";
+    gameState.screen = "gameover";
+  }
+}
+
 function updateSpoilage(dt) {
   for (const food of allFoods) {
     if (!isFoodActive(food) || food.collected) continue;
@@ -1074,6 +1087,7 @@ function updateSpoilage(dt) {
           life: 1.1,
         });
       }
+      checkCriticalFailure();
     }
   }
 }
